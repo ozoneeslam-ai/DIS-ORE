@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f6fb">
+<title>إدارة أكواد الخصم</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f5f6fb;--card:#fff;--text:#202437;--muted:#73798c;--line:#e5e7ef;--primary:#5146e5;--soft:#eeedff;--danger:#d9364f;--green:#16845b;--shadow:0 8px 28px #2024370c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:24px 16px 50px}
+main{max-width:980px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:clamp(22px,4vw,30px);margin:0 0 5px}.sub{color:var(--muted);font-size:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+button,.file-label{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:11px;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button.primary{background:var(--primary);border-color:var(--primary);color:white}button.danger{color:var(--danger)}button:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],input[type=search]{width:100%;border:1px solid var(--line);border-radius:11px;background:#fff;padding:12px 13px;font:inherit;min-width:0;color:var(--text)}
+input:focus{outline:3px solid #5146e522;border-color:var(--primary)}
+.search{margin-top:14px}.stats{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:12px}
+.status{font-size:13px;color:var(--muted);min-height:20px;margin-top:12px}.status.error{color:var(--danger)}.status.ok{color:var(--green)}
+.form{display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.form.show{display:block}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.field label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
+.field.code input,.field.en input{direction:ltr;text-align:left}
+.list{display:grid;gap:9px;margin-top:14px}.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px}
+.name{font-weight:700;overflow-wrap:anywhere}.english{direction:ltr;text-align:right;color:var(--muted);font-size:13px;margin-top:3px}
+.code{direction:ltr;font:700 14px ui-monospace,monospace;background:var(--soft);color:var(--primary);border:0;border-radius:9px;padding:9px 11px;max-width:220px;overflow-wrap:anywhere}
+.actions{display:flex;gap:5px}.actions button{padding:8px 9px}.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.note{font-size:12px;color:var(--muted);line-height:1.7;margin-top:10px}
+#file{display:none}
+@media(max-width:650px){body{padding:16px 11px 36px}.panel{padding:13px}.fields{grid-template-columns:1fr}.item{grid-template-columns:minmax(0,1fr) auto;gap:8px}.code{grid-column:1;grid-row:2;justify-self:start}.actions{grid-column:2;grid-row:1/3;flex-direction:column}.toolbar button,.file-label{flex:1}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>🏷️ أكواد الخصم</h1><div class="sub">إدارة وبحث ومشاركة أكواد الخصم في مكان واحد</div></div>
+    <button class="primary" id="addBtn">＋ إضافة كود</button>
+  </header>
+
+  <section class="panel">
+    <input id="q" type="search" placeholder="ابحث بالاسم العربي أو الإنجليزي أو كود الخصم…" autocomplete="off">
+    <div class="toolbar">
+      <button id="exportBtn">⬇ تصدير Excel</button>
+      <label class="file-label" for="file">⬆ استيراد Excel / CSV</label>
+      <input id="file" type="file" accept=".xlsx,.xls,.csv">
+      <button id="refreshBtn">↻ تحديث القائمة</button>
+    </div>
+    <div class="stats"><span id="count">0 نتيجة</span><span id="connection">جارٍ الاتصال…</span></div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div class="note">تُحفظ البيانات في قاعدة Supabase مشتركة بين زوار الموقع. يلزم إعداد قاعدة البيانات مرة واحدة قبل الاستخدام.</div>
+    <div class="form" id="form">
+      <div class="fields">
+        <div class="field"><label for="fAr">الاسم بالعربي</label><input id="fAr" type="text" placeholder="مثال: عايدة"></div>
+        <div class="field en"><label for="fEn">الاسم بالإنجليزية</label><input id="fEn" type="text" placeholder="Aida"></div>
+        <div class="field code"><label for="fCode">كود الخصم *</label><input id="fCode" type="text" placeholder="AIDA15"></div>
+      </div>
+      <div class="toolbar"><button class="primary" id="saveBtn">حفظ</button><button id="cancelBtn">إلغاء</button></div>
+    </div>
+  </section>
+  <section id="list" class="list" aria-live="polite"></section>
+</main>
+<script>
+/*
+  إعداد مطلوب:
+  1) أنشئ مشروع Supabase.
+  2) ضع Project URL و anon/public key أدناه.
+  3) نفّذ SQL المرفق في SQL Editor.
+  لا تضع service_role key في هذا الملف أبداً.
+*/
+const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY";
+
+const $ = id => document.getElementById(id);
+const normalize = value => String(value ?? "").toLowerCase()
+  .replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا")
+  .replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/\s+/g," ").trim();
+
+let client = null, rows = [], editingId = null, channel = null;
+function status(message, type="") { $("status").textContent=message; $("status").className="status "+type; }
+function configured() {
+  return SUPABASE_URL.startsWith("https://") &&
+    !SUPABASE_URL.includes("PASTE_") && !SUPABASE_ANON_KEY.includes("PASTE_") &&
+    SUPABASE_ANON_KEY.length > 20;
+}
+function render() {
+  const q=normalize($("q").value);
+  const filtered=rows.filter(r=>!q || [r.name_ar,r.name_en,r.code].some(v=>normalize(v).includes(q)));
+  $("count").textContent=`${filtered.length} من ${rows.length} سجل`;
+  const list=$("list"); list.replaceChildren();
+  if(!filtered.length){
+    const empty=document.createElement("div"); empty.className="panel empty";
+    empty.textContent=rows.length?"لا توجد نتائج مطابقة.":"لا توجد أكواد حتى الآن.";
+    list.append(empty); return;
+  }
+  filtered.forEach(r=>{
+    const item=document.createElement("article"); item.className="item";
+    const name=document.createElement("div");
+    const ar=document.createElement("div"); ar.className="name"; ar.textContent=r.name_ar||r.name_en||"بدون اسم";
+    const en=document.createElement("div"); en.className="english"; en.textContent=r.name_en||"";
+    name.append(ar,en);
+    const code=document.createElement("button"); code.className="code"; code.textContent=r.code; code.title="اضغط لنسخ الكود";
+    code.addEventListener("click",()=>copyCode(r.code));
+    const actions=document.createElement("div"); actions.className="actions";
+    const edit=document.createElement("button"); edit.textContent="✏️ تعديل"; edit.setAttribute("aria-label","تعديل");
+    edit.addEventListener("click",()=>openForm(r));
+    const del=document.createElement("button"); del.className="danger"; del.textContent="🗑 حذف";
+    del.addEventListener("click",()=>deleteRow(r));
+    actions.append(edit,del); item.append(name,code,actions); list.append(item);
+  });
+}
+async function copyCode(code) {
+  try { await navigator.clipboard.writeText(code); status("تم نسخ الكود: "+code,"ok"); }
+  catch { status("تعذر النسخ تلقائياً. الكود: "+code); }
+}
+function openForm(row=null) {
+  editingId=row?.id??null;
+  $("fAr").value=row?.name_ar??""; $("fEn").value=row?.name_en??""; $("fCode").value=row?.code??"";
+  $("form").classList.add("show"); $("fAr").focus();
+}
+function closeForm(){ $("form").classList.remove("show"); editingId=null; }
+async function saveRow(){
+  const name_ar=$("fAr").value.trim(), name_en=$("fEn").value.trim(), code=$("fCode").value.trim();
+  if(!code || (!name_ar && !name_en)){status("أدخل كود الخصم واسماً عربياً أو إنجليزياً.","error");return;}
+  if(!client){status("أكمل إعداد اتصال قاعدة البيانات أولاً.","error");return;}
+  $("saveBtn").disabled=true;
+  try {
+    const payload={name_ar,name_en,code};
+    const result=editingId
+      ? await client.from("discount_codes").update(payload).eq("id",editingId)
+      : await client.from("discount_codes").insert(payload);
+    if(result.error) throw result.error;
+    closeForm(); status("تم حفظ البيانات بنجاح.","ok"); await loadRows();
+  } catch(e){status("تعذر الحفظ: "+(e.message||"تحقق من إعدادات قاعدة البيانات والصلاحيات."),"error");}
+  finally{$("saveBtn").disabled=false;}
+}
+async function deleteRow(row){
+  if(!confirm(`هل تريد حذف كود ${row.code}؟`)) return;
+  try{
+    const {error}=await client.from("discount_codes").delete().eq("id",row.id);
+    if(error) throw error;
+    status("تم حذف الكود.","ok"); await loadRows();
+  }catch(e){status("تعذر الحذف: "+e.message,"error");}
+}
+async function loadRows(){
+  if(!client)return;
+  $("connection").textContent="جارٍ تحميل البيانات…";
+  try{
+    const {data,error}=await client.from("discount_codes").select("*").order("created_at",{ascending:false});
+    if(error)throw error;
+    rows=data||[]; render(); $("connection").textContent="متصل – قائمة مشتركة"; 
+  }catch(e){$("connection").textContent="تعذر الاتصال";status("فشل تحميل البيانات: "+e.message,"error");}
+}
+function subscribe(){
+  if(channel) client.removeChannel(channel);
+  channel=client.channel("discount-codes-live")
+    .on("postgres_changes",{event:"*",schema:"public",table:"discount_codes"},()=>loadRows())
+    .subscribe();
+}
+$("addBtn").onclick=()=>openForm();
+$("cancelBtn").onclick=closeForm;
+$("saveBtn").onclick=saveRow;
+$("q").addEventListener("input",render);
+$("refreshBtn").onclick=loadRows;
+
+$("exportBtn").onclick=()=>{
+  if(!window.XLSX){status("تعذر تحميل مكتبة Excel. تحقق من اتصال الإنترنت.","error");return;}
+  const sheet=XLSX.utils.aoa_to_sheet([["الاسم بالعربي","الاسم بالإنجليزية","كود الخصم"],...rows.map(r=>[r.name_ar,r.name_en,r.code])]);
+  sheet["!cols"]=[{wch:24},{wch:25},{wch:22}];
+  const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,"أكواد الخصم");
+  XLSX.writeFile(book,"discount-codes.xlsx"); status("تم تجهيز ملف Excel.","ok");
+};
+$("file").addEventListener("change",async ev=>{
+  const file=ev.target.files?.[0]; if(!file)return;
+  if(!client){status("أكمل إعداد قاعدة البيانات أولاً.","error");ev.target.value="";return;}
+  if(!window.XLSX){status("تعذر تحميل مكتبة Excel.","error");ev.target.value="";return;}
+  try{
+    const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
+    const sheet=book.Sheets[book.SheetNames[0]];
+    const data=XLSX.utils.sheet_to_json(sheet,{header:1,defval:""});
+    if(!data.length)throw new Error("الملف فارغ.");
+    const headers=data[0].map(normalize);
+    const find=(keys)=>headers.findIndex(h=>keys.some(k=>h.includes(k)));
+    let iAr=find(["الاسم بالعربي","عربي","arabic"]), iEn=find(["الاسم بالانجليزي","الاسم بالإنجليزي","انجليزي","english"]), iCode=find(["كود الخصم","كود","code"]);
+    let start=0;
+    if(iAr>=0||iEn>=0||iCode>=0){start=1;if(iAr<0)iAr=0;if(iEn<0)iEn=1;if(iCode<0)iCode=2;}
+    else {iAr=0;iEn=1;iCode=2;}
+    const records=data.slice(start).map(r=>({name_ar:String(r[iAr]??"").trim(),name_en:String(r[iEn]??"").trim(),code:String(r[iCode]??"").trim()}))
+      .filter(r=>r.code&&(r.name_ar||r.name_en));
+    if(!records.length)throw new Error("لم يتم العثور على صفوف تحتوي على اسم وكود.");
+    status("جارٍ استيراد "+records.length+" سجل…");
+    const {error}=await client.from("discount_codes").insert(records);
+    if(error)throw error;
+    status("تم استيراد "+records.length+" سجل بنجاح.","ok"); await loadRows();
+  }catch(e){status("تعذر استيراد الملف: "+e.message,"error");}
+  finally{ev.target.value="";}
+});
+
+(async()=>{
+  if(!configured()){
+    $("connection").textContent="قاعدة البيانات غير مهيأة";
+    status("أضف رابط Supabase ومفتاح anon/public في أعلى الكود، ثم نفّذ SQL التعليمات.","error");
+    render(); return;
+  }
+  try{
+    if(!window.supabase)throw new Error("تعذر تحميل مكتبة Supabase.");
+    client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+    await loadRows(); subscribe();
+  }catch(e){$("connection").textContent="خطأ في الإعداد";status(e.message,"error");}
+})();
+</script>
+</body>
+</html>
